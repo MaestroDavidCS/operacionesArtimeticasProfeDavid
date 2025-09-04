@@ -1,0 +1,192 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <title>Juego de Aritmética</title>
+  <link rel="icon" href="data:,">
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/10.4.0/firebase-app.js";
+    import { getDatabase, ref, push } from "https://www.gstatic.com/firebasejs/10.4.0/firebase-database.js";
+
+    const firebaseConfig = {
+      apiKey: "AIzaSyCdPqis9I1TQts546VeYo5g1DEC9dMkyVY",
+      authDomain: "juegoaritmetica.firebaseapp.com",
+      databaseURL: "https://juegoaritmetica-default-rtdb.firebaseio.com",
+      projectId: "juegoaritmetica",
+      storageBucket: "juegoaritmetica.appspot.com",
+      messagingSenderId: "1024881869584",
+      appId: "1:1024881869584:web:17c6283ff3af294c11db95"
+    };
+
+    const app = initializeApp(firebaseConfig);
+    const database = getDatabase(app);
+
+    let tiempo = 60;
+    let timer = null;
+    let nombre = "";
+    let operacion = "";
+    let correctas = 0;
+    let incorrectas = 0;
+
+    // Enter para responder
+    document.getElementById("respuesta").addEventListener("keydown", e => {
+      if (e.key === "Enter") validarRespuesta();
+    });
+
+    // Enter para iniciar juego desde cualquier campo del inicio
+    document.getElementById("inicio").addEventListener("keydown", e => {
+      if (e.key === "Enter") iniciarJuego();
+    });
+
+    window.iniciarJuego = function () {
+      nombre = document.getElementById("nombre").value.trim();
+      operacion = document.getElementById("operacion").value;
+      correctas = 0;
+      incorrectas = 0;
+      tiempo = 60;
+
+      if (!nombre) {
+        alert("Escribe tu nombre");
+        return;
+      }
+
+      document.getElementById("inicio").classList.add("hidden");
+      document.getElementById("juego").classList.remove("hidden");
+
+      nuevaPregunta();
+      timer = setInterval(() => {
+        tiempo--;
+        if (tiempo <= 0) {
+          tiempo = 0;
+          terminarJuego();
+        }
+        document.getElementById("timer").textContent = "Tiempo: " + tiempo;
+        document.getElementById("progreso").style.width = (tiempo / 60 * 100) + "%";
+      }, 1000);
+    }
+
+    function nuevaPregunta() {
+      const max = 10; // Nivel fácil fijo
+      let a = Math.floor(Math.random() * max) + 1;
+      let b = Math.floor(Math.random() * max) + 1;
+      let resultado = 0;
+      let pregunta = "";
+
+      switch (operacion) {
+        case "sum": resultado = a + b; pregunta = `${a} + ${b}`; break;
+        case "res": resultado = a - b; pregunta = `${a} - ${b}`; break;
+        case "mul": resultado = a * b; pregunta = `${a} × ${b}`; break;
+        case "div": resultado = b; pregunta = `${a * b} ÷ ${a}`; break;
+      }
+
+      document.getElementById("pregunta").textContent = pregunta;
+      document.getElementById("pregunta").dataset.resultado = resultado;
+      document.getElementById("respuesta").value = "";
+      document.getElementById("respuesta").focus();
+    }
+
+    function validarRespuesta() {
+      const valor = parseInt(document.getElementById("respuesta").value);
+      const resultado = parseInt(document.getElementById("pregunta").dataset.resultado);
+      if (valor === resultado) {
+        correctas++;
+        document.getElementById("sonido-correcto").play();
+      } else {
+        incorrectas++;
+        document.getElementById("sonido-incorrecto").play();
+      }
+      document.getElementById("correctas").textContent = correctas;
+      document.getElementById("incorrectas").textContent = incorrectas;
+      nuevaPregunta();
+    }
+
+    window.terminarJuego = function () {
+      clearInterval(timer);
+      document.getElementById("juego").classList.add("hidden");
+      document.getElementById("resultados").classList.remove("hidden");
+      document.getElementById("resumen").textContent =
+        `${nombre}, correctas: ${correctas}, incorrectas: ${incorrectas}`;
+      guardarResultadoFirebase(nombre, operacion, correctas, incorrectas);
+    }
+
+    function guardarResultadoFirebase(nombre, operacion, correctas, incorrectas) {
+      const nuevaEntrada = {
+        nombre,
+        operacion,
+        correctas,
+        incorrectas,
+        fecha: new Date().toISOString()
+      };
+      push(ref(database, "resultados"), nuevaEntrada)
+        .then(() => console.log("✅ Resultado guardado"))
+        .catch((error) => console.error("❌ Error al guardar:", error));
+    }
+  </script>
+  <style>
+    body { font-family: Arial, sans-serif; text-align: center; margin: 40px; }
+    .hidden { display: none; }
+    input, select, button {
+      margin: 10px;
+      padding: 10px;
+      font-size: 16px;
+    }
+    button {
+      background-color: #4CAF50;
+      color: white;
+      border: none;
+      cursor: pointer;
+      border-radius: 5px;
+    }
+    button:hover {
+      background-color: #45a049;
+    }
+    #barra-tiempo {
+      width: 80%;
+      height: 20px;
+      background-color: lightgray;
+      margin: auto;
+      margin-top: 10px;
+    }
+    #progreso {
+      height: 100%;
+      background-color: green;
+      width: 100%;
+    }
+  </style>
+</head>
+<body>
+
+<div id="inicio">
+  <h1>Juego de Aritmética</h1>
+  <input type="text" id="nombre" placeholder="Escribe tu nombre" required>
+  <select id="operacion">
+    <option value="sum">Suma</option>
+    <option value="res">Resta</option>
+    <option value="mul">Multiplicación</option>
+    <option value="div">División</option>
+  </select>
+  <br>
+  <button onclick="iniciarJuego()">Iniciar</button>
+</div>
+
+<div id="juego" class="hidden">
+  <h2 id="timer">Tiempo: 60</h2>
+  <div id="barra-tiempo"><div id="progreso"></div></div>
+  <h3 id="pregunta"></h3>
+  <input type="number" id="respuesta" placeholder="Escribe tu respuesta">
+  <p>✅ Correctas: <span id="correctas">0</span> | ❌ Incorrectas: <span id="incorrectas">0</span></p>
+  <button onclick="terminarJuego()">Terminar</button>
+</div>
+
+<div id="resultados" class="hidden">
+  <h2>Resultados</h2>
+  <p id="resumen"></p>
+  <button onclick="location.reload()">Volver a jugar</button>
+</div>
+
+<!-- Sonidos -->
+<audio id="sonido-correcto" src="https://www.soundjay.com/button/sounds/button-10.mp3" preload="auto"></audio>
+<audio id="sonido-incorrecto" src="https://www.soundjay.com/button/sounds/button-16.mp3" preload="auto"></audio>
+
+</body>
+</html>
